@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>HRR과 Hy Memory</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101113);--ink:light-dark(#111,#f1f1ef);--sub:light-dark(#5c5c5c,#a9a9a6);--line:light-dark(#dcdcda,#333539);--soft:light-dark(#f4f4f2,#1a1c1f);--acc:light-dark(#1d3bff,#93a5ff);--on:light-dark(#fff,#101113)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:break-word;overflow-x:clip}
+section,header,footer{max-width:1160px;margin:auto;padding:clamp(44px,7vw,92px) max(5vw,16px)}
+section{border-top:1px solid var(--line)}
+h1{font-size:clamp(26px,7.3vw,52px);line-height:1.15;letter-spacing:-.03em;font-weight:650;margin:0}
+h2{font-size:clamp(25px,3.4vw,34px);line-height:1.3;letter-spacing:-.025em;font-weight:650;margin:0 0 12px}
+h3{font-size:19px;line-height:1.45;letter-spacing:-.01em;font-weight:650;margin:56px 0 6px}
+p{margin:0 0 14px;max-width:40em}small,.s{font-size:14px;color:var(--sub);line-height:1.6}
+a{color:inherit;text-decoration-color:var(--acc);text-underline-offset:4px}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}pre,.scroll{overflow-x:auto}svg{display:block;width:100%}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,5vw,72px);margin-top:clamp(28px,4vw,52px)}
+.duo svg{height:auto;margin-bottom:16px}.duo b{font-size:19px}.duo p{margin:2px 0 0}
+svg text{font-family:inherit;fill:var(--ink)}
+@media(max-width:600px){.duo{grid-template-columns:minmax(0,1fr);gap:36px}}
+</style>
+<header>
+<h1>AI의 기억을 만드는 두 방법,<br>HRR과 Hy Memory</h1>
+<div class="duo">
+<div><svg viewBox="0 0 400 260" role="img" aria-label="세 개의 얇은 파동이 합쳐져 하나의 굵은 파동이 되는 그림"><g id="waves"></g></svg>
+<b>HRR</b><p>여러 사실을 숫자 벡터 하나에 포개 담는다. 사실이 늘어도 벡터 크기는 그대로이고, 필요한 사실은 그 사실의 열쇠로 꺼낸다.</p></div>
+<div><svg viewBox="0 0 400 260" role="img" aria-label="대화, 사실, 요약, 성향이 층층이 쌓인 그림">
+<g fill="none" stroke="var(--ink)" stroke-width="1.3"><path d="M20 214 120 184H380L280 214Z"/><path d="M20 160 120 130H380L280 160Z"/><path d="M20 106 120 76H380L280 106Z"/></g>
+<path d="M20 52 120 22H380L280 52Z" fill="var(--acc)"/>
+<g fill="var(--ink)"><circle cx="105" cy="199" r="3"/><circle cx="150" cy="199" r="3"/><circle cx="195" cy="199" r="3"/><circle cx="240" cy="199" r="3"/><circle cx="285" cy="199" r="3"/></g>
+<circle cx="150" cy="145" r="5" fill="none" stroke="var(--ink)" stroke-width="1.3"/><path d="M158 145H222" stroke="var(--ink)" stroke-width="1.3"/><circle cx="230" cy="145" r="5" fill="var(--ink)"/>
+<g font-size="17"><text x="20" y="238">대화 원문</text><text x="20" y="181">바뀌는 사실</text><text x="20" y="127">요약</text><text x="20" y="73">성향과 의도</text></g></svg>
+<b>Hy Memory</b><p>대화를 사실, 요약, 성향으로 나눠 층별로 정리한다. 바뀐 사실도 지우지 않고 새 사실 옆에 이어 둔다.</p></div>
+</div>
+</header>
+
+<section>
+<h2>기억을 따로 설계하는 이유</h2>
+<p>언어 모델은 지난 대화를 기억하지 못한다. 매번 전부 다시 넣는 방법도 있지만 비용이 크고, 오래된 말과 최신 말이 뒤섞이기 쉽다. 그래서 무엇을 저장하고 언제 고치고 어떤 것을 꺼낼지를 따로 정하는데, 이 작업을 <b>메모리 엔지니어링</b>이라고 부른다.</p>
+<p>HRR은 그중 저장 형식에 관한 수학 기법이다. Hy Memory는 저장부터 수정, 검색까지 맡는 시스템이라 둘의 범위가 다르다.</p>
+</section>
+
+<style>
+.lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);margin-top:28px;padding:clamp(18px,3vw,36px);background:var(--soft);border-radius:10px}
+.lab h4{font-size:15px;font-weight:600;margin:0 0 8px}.lab h4:not(:first-child){margin-top:24px}
+.lab button{background:var(--bg)}.lab button[aria-pressed=true]{background:var(--ink)}
+.facts button{display:flex;width:100%;justify-content:space-between;gap:12px;margin-bottom:6px;text-align:left}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--acc)}
+.strip{display:grid;grid-template-columns:repeat(64,1fr);height:40px;margin-bottom:4px}
+.bar{display:grid;grid-template-columns:4.6em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:15px;line-height:1.75}
+.bar i{display:block;height:10px;background:var(--line);min-width:1px;transition:width .25s}.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.bar.top{font-weight:650}.bar.top i{background:var(--acc)}
+#say{margin:16px 0 0;font-weight:600;min-height:3.4em}
+@media(max-width:820px){.lab{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="hrr">
+<h2>HRR은 어떻게 작동하나</h2>
+<p>HRR(Holographic Reduced Representations)은 토니 플레이트가 1995년에 발표한 표현 기법이다. 단어마다 무작위 벡터를 하나씩 정해 두고 네 가지 연산을 한다. 역할과 값을 곱해 짝을 만드는 <b>묶기</b>, 그 짝을 모두 더하는 <b>겹치기</b>, 역할을 거꾸로 곱해 값을 되찾는 <b>풀기</b>, 되찾은 값과 가장 닮은 단어를 고르는 <b>정리</b>다.</p>
+
+<h3>직접 넣고 꺼내 보기</h3>
+<p>아래 계산은 이 화면에서 실제로 돌아간다. 먼저 사실을 켜고 끄며 벡터가 바뀌는 모습을 보고, 그다음 무관한 사실을 조금씩 늘려 보자. 어느 순간부터 답이 틀리기 시작한다.</p>
+<div class="lab">
+<div>
+<h4>기억에 넣을 사실</h4><div class="facts" id="facts"></div>
+<h4>무엇을 물어볼까</h4><div class="row" id="ask"></div>
+<h4><label for="noise">무관한 사실 추가: <span id="nv">0</span>개</label></h4><input type="range" id="noise" min="0" max="300" step="5" value="0">
+<h4>벡터 길이</h4><div class="row" id="dim"></div>
+</div>
+<div>
+<h4>기억 벡터 <span class="s">앞부분 64칸. 사실이 늘어도 길이는 같다</span></h4><div class="strip" id="mem"></div>
+<h4>풀어서 나온 벡터 <span class="s">잡음이 섞인 답</span></h4><div class="strip" id="out"></div>
+<h4>정답 단어의 벡터</h4><div class="strip" id="ans"></div>
+<h4>아는 단어와 닮은 정도</h4><div id="bars"></div>
+<p id="say" aria-live="polite"></p>
+</div>
+</div>
+
+<h3>묶기의 원리는 각도 덧셈</h3>
+<p>푸리에 변환을 거친 벡터의 각 칸은 시곗바늘처럼 각도 하나로 나타낼 수 있다. 묶기는 두 바늘의 각도를 더하는 계산이고, 풀기는 거기서 역할의 각도를 빼는 계산이다. 아래에서 열쇠를 바꿔 보자. 맞는 열쇠로는 ‘부산’의 각도가 그대로 돌아오지만 틀린 열쇠로는 엉뚱한 각도가 나온다.</p>
+<style>
+.dials{display:grid;grid-template-columns:7.5em repeat(6,minmax(0,1fr));gap:10px clamp(6px,2vw,24px);align-items:center;max-width:820px;margin:18px 0}
+.dials span{font-size:15px}.dials svg{max-width:72px;margin:auto}
+@media(max-width:600px){.dials{grid-template-columns:5em repeat(6,minmax(0,1fr));gap:10px 6px}.dials span{font-size:14px;line-height:1.4}}
+</style>
+<div class="row" id="keys"><button aria-pressed="true">맞는 열쇠: 도시</button><button aria-pressed="false">틀린 열쇠: 음료</button></div>
+<div class="dials" id="dials"></div>
+<p class="s">원래 벡터에서는 이 계산을 순환 합성곱이라고 부른다. 벡터 길이가 d일 때, 푸리에 변환을 이용한 계산량은 d log d 정도다.</p>
+
+<h3>길이 1,024 벡터에는 30쌍 정도가 적당하다</h3>
+<p>같은 벡터에 담긴 다른 사실은 모두 잡음으로 작용한다. 잡음의 크기는 대략 √(사실 수 ÷ 벡터 길이)라서, 담을 수 있는 양은 벡터 길이에 거의 비례한다. 사실이 수백 개인 서비스에는 사람이나 프로젝트별로 벡터를 나누는 방법이 있다.</p>
+<svg id="cap" height="320" role="img" aria-label="겹친 사실 수에 따른 정답률. 길이 256은 8쌍, 1024는 32쌍, 4096은 128쌍까지 99% 이상"></svg>
+<p class="s">이 자료를 위해 직접 돌린 시뮬레이션. 단어 1,000개 가운데 정답을 고른 비율이며, 점마다 24~256번 질의했다. 벡터는 주파수 크기를 1로 맞춘 것을 썼다. 이 보정이 없는 HRR은 10쌍 안팎부터 쓰기 어려웠다는 <a href="https://arxiv.org/pdf/2109.02157">연구</a>가 있다.</p>
+
+<h3>파이썬 예제</h3>
+<div class="code"><button data-c="c1">복사</button><pre id="c1">import numpy as np
+
+d, rng = 1024, np.random.default_rng(0)
+
+def vec():                      # 주파수 크기를 1로 맞춘 무작위 벡터
+    f = np.fft.fft(rng.normal(0, 1 / np.sqrt(d), d))
+    return np.fft.ifft(f / np.abs(f)).real
+
+def bind(a, b):                 # 묶기: 순환 합성곱
+    return np.fft.ifft(np.fft.fft(a) * np.fft.fft(b)).real
+
+def inv(a):                     # 열쇠 뒤집기: 풀 때 쓰는 역벡터
+    return np.roll(a[::-1], 1)
+
+role = {k: vec() for k in ["도시", "음료"]}
+word = {k: vec() for k in ["부산", "녹차", "서울", "커피"]}
+
+memory = bind(role["도시"], word["부산"]) + bind(role["음료"], word["녹차"])
+guess  = bind(memory, inv(role["도시"]))
+
+for w, v in word.items():       # 정리: 아는 단어와 비교
+    print(w, round(float(guess @ v), 2))
+
+# 부산 1.03 / 녹차 -0.03 / 서울 -0.03 / 커피 -0.01</pre></div>
+<style>
+.code{position:relative;background:var(--soft);border-radius:10px;margin-top:14px}.code pre{margin:0;padding:22px;font:14px/1.65 ui-monospace,Menlo,Consolas,monospace}
+.code button{position:absolute;right:10px;top:10px;background:var(--bg);font-size:14px}
+@media(max-width:600px){.code pre{padding-top:64px;font-size:13px}}
+</style>
+</section>
+
+<style>
+.play{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
+.layer{display:grid;grid-template-columns:8.2em minmax(0,1fr);gap:14px;padding:11px 0;border-top:1px solid var(--line);min-height:50px}
+.layer:last-child{border-bottom:1px solid var(--line)}.layer>div:first-child{font-size:14px;line-height:1.5}.layer>div:first-child span{display:block;color:var(--sub);font-size:13px}
+.item{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 10px;margin:0 6px 6px 0;font-size:15px;line-height:1.5}
+.item.old{color:var(--sub);text-decoration:line-through;border-style:dashed}.item.new{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}.item.use{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.link{color:var(--acc);margin:0 6px 0 0;font-size:14px;white-space:nowrap}
+.off{opacity:.8}.who{font-weight:650;color:var(--acc);margin:0 0 4px}.quote{font-size:20px;line-height:1.5;font-weight:600;letter-spacing:-.01em;margin-bottom:12px}
+#step{min-height:15em}.dots{margin-bottom:22px}.dots button{width:44px;padding:0}
+@media(max-width:820px){.play{grid-template-columns:minmax(0,1fr)}#step{min-height:0}}
+@media(max-width:600px){.layer{grid-template-columns:minmax(0,1fr);gap:6px}.layer>div:first-child span{display:inline;margin-left:6px}}
+</style>
+<section id="hy">
+<h2>Hy Memory는 대화를 어떻게 정리하나</h2>
+<p>텐센트 훈위안 팀이 만든 에이전트용 장기 기억 시스템이다. 1.0은 2026년 5월에 나왔고, 10월에 나온 2.0은 Apache 2.0 라이선스로 공개됐다. 2.0에는 파이썬 SDK와 기억 쓰기 전용 모델(Hy-Memory-30B-A3B), 여러 AI 도구의 기억을 한데 모으는 앱 MemHub가 들어 있다.</p>
+
+<h3>대화가 기억으로 바뀌는 과정</h3>
+<p>기억을 쓰는 일은 둘로 나뉜다. <b>시스템 1</b>은 대화하는 동안 바로 사실을 적는다. <b>시스템 2</b>는 나중에 따로 돌면서 쌓인 사실을 훑고 성향과 의도를 뽑는다. 아래 번호를 차례로 눌러 확인할 수 있다.</p>
+<div class="lab play">
+<div><div class="row dots" id="dots"></div><div id="step" aria-live="polite"></div>
+<div class="row"><button id="prev">이전</button><button id="next">다음</button></div></div>
+<div id="layers"></div>
+</div>
+<p class="s" style="margin-top:12px">대화와 기억 내용은 이해를 돕기 위해 지어낸 예시다. 층 번호와 이름은 2.0 공개 저장소 기준이며, 1.0은 여섯 층에 번호도 달랐다.</p>
+
+<h3>대화, 업무, 코딩의 저장 방식</h3>
+<style>
+.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,4vw,48px);margin-top:18px}.tri b{font-size:18px}.tri p{margin:4px 0 0}.tri svg{height:64px;width:120px;margin-bottom:10px}
+@media(max-width:700px){.tri{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="tri">
+<div><svg viewBox="0 0 120 64" aria-hidden="true"><g fill="none" stroke="var(--ink)" stroke-width="1.4"><path d="M4 12H84M4 25H84M4 38H84M4 51H84"/></g><path d="M4 12H60" stroke="var(--acc)" stroke-width="5"/></svg><b>대화</b><p>취향이나 신상 정보, 잡담을 L0~L7 층에 정리한다. 위 예시에 쓴 방식이다.</p></div>
+<div><svg viewBox="0 0 120 64" aria-hidden="true"><g fill="none" stroke="var(--ink)" stroke-width="1.4"><rect x="4" y="14" width="36" height="36"/><path d="M42 32H68"/></g><circle cx="88" cy="32" r="18" fill="var(--acc)"/></svg><b>업무</b><p>작업 한 번마다 사실을 하나씩 남긴다. 그중 다시 쓸 만한 것은 ‘경험’으로 따로 저장하면서 적용 조건과 신뢰도를 같이 적는다.</p></div>
+<div><svg viewBox="0 0 120 64" aria-hidden="true"><path d="M10 32H110" stroke="var(--ink)" stroke-width="1.4"/><g fill="var(--bg)" stroke="var(--ink)" stroke-width="1.4"><circle cx="14" cy="32" r="8"/><circle cx="44" cy="32" r="8"/><circle cx="74" cy="32" r="8"/></g><circle cx="104" cy="32" r="9" fill="var(--acc)"/></svg><b>코딩</b><p>업무 방식에 변경 이력이 추가된다. 코드 블록마다 실제 diff를 보관하기 때문에 되돌린 버전도 찾을 수 있다.</p></div>
+</div>
+
+<h3>세 가지 동작 모드</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>모드</th><th>하는 일</th><th>쓸 때 LLM</th><th>그래프 DB</th></tr></thead><tbody>
+<tr><td><b>lite</b></td><td>원문만 벡터로 저장하고 검색</td><td>안 씀</td><td>없음</td></tr>
+<tr><td><b>pro</b></td><td>사실 추출과 충돌 정리 추가</td><td>씀</td><td>선택</td></tr>
+<tr><td><b>ultra</b></td><td>시스템 2의 성향 추론까지 추가</td><td>씀</td><td>필수</td></tr></tbody></table></div>
+<style>
+table{width:100%;border-collapse:collapse;margin-top:14px}th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-bottom:1px solid var(--line)}th{font-weight:600;font-size:14px;color:var(--sub)}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 7em}.stack td::before{content:attr(data-l);float:left;width:7.6em;margin-left:-8em;color:var(--sub);font-size:14px}}
+</style>
+<div class="code"><button data-c="c2">복사</button><pre id="c2">from hy_memory import HyMemoryClient    # pip install hy-memory
+
+client = HyMemoryClient(mode="pro")     # LLM·임베딩 키는 환경 변수로
+
+client.add("배포는 보통 금요일에 해요", user_id="user_1")
+client.add("사고가 잦아서 화요일로 바꿨어요", user_id="user_1")
+
+result = client.search("배포 요일", user_ids=["user_1"], limit=10)
+for m in result["memories"]["normal"]:
+    print(m["score"], m["content"])
+
+client.close()</pre></div>
+<p class="s" style="margin-top:10px">저장소 README의 사용법을 따른 예제로, 여기서 실행해 보지는 않았다.</p>
+
+<h3>대화 전체를 넣는 방식과의 점수 비교</h3>
+<p>DeepSeek에서는 대화 전체를 넣은 쪽의 점수가 높았고, Kimi에서는 Hy Memory가 앞섰다. Hy Memory는 필요한 기억만 골라 넣어 입력이 짧다. 텐센트가 밝힌 LoCoMo 시험의 사용량은 질문 하나에 703토큰이다.</p>
+<style>
+.bench{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px clamp(24px,5vw,64px);margin:18px 0 12px}.bench b{font-size:15px}.bench .bar{grid-template-columns:6.4em minmax(0,1fr) 3.2em}
+@media(max-width:700px){.bench{grid-template-columns:minmax(0,1fr);gap:20px}}
+</style>
+<div class="bench" id="bench"></div>
+<p class="s">점수(100점 만점). DCPM은 Hy Memory 대화 방식의 논문 이름이다. 모두 개발팀이 직접 발표한 값이고, <a href="https://aiwiki.ai/wiki/hy_memory">AI Wiki 정리</a>에서 옮겼다.</p>
+</section>
+
+<section id="vs">
+<h2>HRR과 Hy Memory 비교</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>질문</th><th>HRR</th><th>Hy Memory</th></tr></thead><tbody>
+<tr><td><b>정체</b></td><td>벡터 연산 기법</td><td>SDK, 모델, 앱을 갖춘 시스템</td></tr>
+<tr><td><b>담는 모양</b></td><td>길이가 고정된 숫자 벡터</td><td>층별 문장, 벡터 DB, 그래프</td></tr>
+<tr><td><b>사실 변경</b></td><td>옛 짝을 빼고 새 짝을 더함. 이력은 남지 않음</td><td>옛 사실을 남겨 두고 새 사실과 양방향으로 연결</td></tr>
+<tr><td><b>꺼내는 법</b></td><td>열쇠로 푼 뒤 가장 가까운 단어를 선택</td><td>의미 검색. 기본 검색에는 LLM을 쓰지 않음</td></tr>
+<tr><td><b>잘하는 질문</b></td><td>“이 사람의 도시는?”처럼 구조가 뚜렷한 질문</td><td>“왜 바꿨지?”, “어떤 걸 좋아할까?”</td></tr>
+<tr><td><b>약한 곳</b></td><td>사실이 많아질수록 부정확함. 사람이 직접 읽을 수 없음</td><td>저장할 때 LLM 비용 발생. 잘못 추출한 내용도 기억으로 남음</td></tr>
+</tbody></table></div>
+
+<h3>둘을 함께 쓰는 구성</h3>
+<p>공개 문서에는 Hy Memory가 HRR을 쓴다는 내용이 없었다. 하지만 맡는 일이 서로 달라 이어 붙일 수 있다. 다음 구성은 이 자료에서 제안하는 것으로, 공식 기능은 아니다.</p>
+<style>
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0}.flow div{padding:16px 20px 16px 0;border-top:2px solid var(--ink);position:relative}.flow div::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--ink)}.flow div:nth-child(3),.flow div:nth-child(3)::before{border-color:var(--acc)}.flow div:nth-child(3)::before{background:var(--acc)}.flow p{margin:2px 0 0;font-size:15px;line-height:1.6}
+@media(max-width:700px){.flow{grid-template-columns:minmax(0,1fr)}.flow div{border-top:0;border-left:2px solid var(--ink);padding:0 0 22px 22px}.flow div::before{left:-7px;top:6px}}
+ul{padding-left:1.1em;margin:0;max-width:44em}li{margin-bottom:6px}li::marker{color:var(--acc)}
+</style>
+<div class="flow">
+<div><b>대화</b><p>원문을 그대로 남긴다.</p></div>
+<div><b>Hy Memory</b><p>사실을 뽑아 저장하고 변경 이력과 성향을 관리한다.</p></div>
+<div><b>HRR 색인</b><p>현재 유효한 사실만 골라 사람이나 프로젝트별 벡터에 담는다.</p></div>
+<div><b>질문</b><p>도시나 직무 같은 항목은 HRR에서, 이유와 맥락은 Hy Memory에서 찾는다.</p></div>
+</div>
+<p>HRR을 에이전트 기억에 실제로 쓴 사례로는 Hermes Agent의 <a href="https://hermes-agent.nousresearch.com/docs/plugins/holographic">holographic 플러그인</a>이 있다. SQLite와 키워드 검색, 신뢰 점수를 함께 사용하며 벡터 길이의 기본값은 1,024다.</p>
+
+<h3>어떤 것을 쓸까</h3>
+<ul>
+<li><b>Hy Memory</b>는 사용자의 생각이 자주 바뀌고 그 이유까지 기억해야 하는 서비스에 맞다.</li>
+<li><b>HRR</b>은 외부 호출 없이 작은 기기에서 정해진 항목을 빠르게 찾는 용도에 맞다.</li>
+<li>사실이 수십 개뿐인 경우에는 표나 JSON 하나로 충분하다.</li>
+</ul>
+</section>
+
+<footer style="border-top:1px solid var(--line);padding-block:36px 64px">
+<p class="s">참고 자료 (2026년 12월 18일 확인)<br>
+<a href="https://arxiv.org/pdf/2109.02157">Learning with Holographic Reduced Representations</a><br>
+<a href="https://github.com/Tencent-Hunyuan/Hy-Memory">Tencent-Hunyuan/Hy-Memory 저장소</a><br>
+<a href="https://arxiv.org/abs/2606.09483">Memory Beyond Recall (DCPM 논문)</a><br>
+<a href="https://aiwiki.ai/wiki/hy_memory">AI Wiki: Hy Memory</a><br>
+<a href="https://letsdatascience.com/news/tencent-open-sources-hy-memory-20-stack-f1fcc6c1">Tencent Open-Sources Hy Memory 2.0 Stack</a> (토큰 수치)</p>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i),TAU=Math.PI*2;
+document.querySelectorAll('.stack').forEach(t=>{const h=[...t.rows[0].cells].map(c=>c.textContent);[...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=h[i]))});
+
+/* 첫 화면의 파동 */
+const W=[[1,.2,1],[2.3,1.4,.8],[3.7,2.6,.7]],wv=(f,y,a)=>{let p='';for(let x=0;x<=400;x+=4)p+=(x?'L':'M')+x+' '+(y-a*f(x/400*TAU)).toFixed(1);return p};
+$('waves').innerHTML=W.map((w,i)=>`<path d="${wv(x=>Math.sin(x*w[0]*1.6+w[1])*w[2],24+i*44,14)}" fill="none" stroke="var(--ink)" stroke-width="1.3"/>`).join('')+`<path d="${wv(x=>W.reduce((s,w)=>s+Math.sin(x*w[0]*1.6+w[1])*w[2],0),198,23)}" fill="none" stroke="var(--acc)" stroke-width="4"/>`;
+
+/* HRR 실험: 실수 벡터 길이 d는 주파수 d/2개에 해당 */
+const rnd=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const R=rnd(11),M=2048,vec=()=>Float32Array.from({length:M},()=>R()*TAU);
+const F=[['이름','지수'],['도시','부산'],['직무','기획자'],['음료','녹차'],['언어','파이썬']].map(([k,v])=>({k,v,on:k!=='언어',r:vec(),w:vec()}));
+const words=[...F.map(f=>({n:f.v,w:f.w})),...['서울','커피','자바'].map(n=>({n,w:vec()}))];
+const extra=Float32Array.from({length:300*M},()=>R()*TAU);
+let ask=1,D=1024;
+const strip=(el,f)=>{let h='';for(let i=0;i<64;i++){const v=Math.max(-1,Math.min(1,f(i)));h+=`<i style="background:${v>0?'var(--ink)':'var(--acc)'};opacity:${Math.abs(v).toFixed(2)}"></i>`}el.innerHTML=h};
+function lab(){
+ const m=D/2,N=+$('noise').value,a=new Float32Array(m),b=new Float32Array(m),on=F.filter(f=>f.on);
+ const add=p=>{for(let j=0;j<m;j++){const t=p(j);a[j]+=Math.cos(t);b[j]+=Math.sin(t)}};
+ on.forEach(f=>add(j=>f.r[j]+f.w[j]));for(let n=0;n<N;n++)add(j=>extra[n*M+j]);
+ const q=F[ask],x=new Float32Array(m),y=new Float32Array(m);
+ for(let j=0;j<m;j++){const c=Math.cos(q.r[j]),s=Math.sin(q.r[j]);x[j]=a[j]*c+b[j]*s;y[j]=b[j]*c-a[j]*s}
+ const sc=words.map(w=>{let s=0;for(let j=0;j<m;j++)s+=x[j]*Math.cos(w.w[j])+y[j]*Math.sin(w.w[j]);return{n:w.n,s:s/m}}).sort((p,r)=>r.s-p.s);
+ const k=Math.sqrt(Math.max(1,on.length+N));
+ strip($('mem'),i=>a[i]/k);strip($('out'),i=>x[i]/k);strip($('ans'),i=>Math.cos(q.w[i]));
+ const top=Math.max(1,sc[0].s);
+ $('bars').innerHTML=sc.map((s,i)=>`<div class="bar${i?'':' top'}"><span>${s.n}</span><i style="width:${Math.max(0,s.s/top*100)}%"></i><span>${s.s.toFixed(2).replace('-0.00','0.00')}</span></div>`).join('');
+ const ok=sc[0].n===q.v,gap=sc[0].s-sc[1].s;
+ $('say').textContent=!q.on?`‘${q.k}’ 사실은 지금 꺼져 있다. 여기서 1등으로 나온 단어는 우연히 점수가 높은 것이라 답으로 쓸 수 없다.`:ok?(gap>.5?`“${q.k}는?” → ${q.v}. 다른 단어와 차이가 뚜렷하다.`.replace(/(이름|직무|도시|음료|언어)는/,(_,w)=>w+(w==='이름'?'은':'는')):`${q.v}가 가장 높지만 2등과 차이가 작아 믿기 어렵다.`.replace('부산가','부산이').replace('파이썬가','파이썬이')):`오답이다. 잡음 때문에 ${sc[0].n} 쪽 점수가 더 높게 나왔다. 벡터 길이를 늘리거나 사실을 줄여 보자.`;
+ $('nv').textContent=N;
+ $('facts').innerHTML=F.map((f,i)=>`<button data-i="${i}" aria-pressed="${f.on}"><span>${f.k} ⊗ ${f.v}</span><span>${f.on?'넣음':'뺌'}</span></button>`).join('');
+ $('ask').innerHTML=F.map((f,i)=>`<button data-i="${i}" aria-pressed="${i===ask}">${f.k}</button>`).join('');
+ $('dim').innerHTML=[128,256,1024,4096].map(d=>`<button data-i="${d}" aria-pressed="${d===D}">${d.toLocaleString()}</button>`).join('');
+}
+const pick=(id,fn)=>$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;fn(i);lab();$(id).querySelector(`[data-i="${i}"]`).focus({preventScroll:true})});
+pick('facts',i=>F[i].on=!F[i].on);pick('ask',i=>ask=i);pick('dim',i=>D=i);$('noise').addEventListener('input',lab);lab();
+
+/* 다이얼 */
+const A=[40,205,310,95,160,265],B=[75,120,30,220,300,170],C=[190,15,80,330,245,100];
+const dial=(t,h)=>{const r=(t-90)*Math.PI/180;return`<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="var(--line)" stroke-width="1.5"/><path d="M24 24L${(24+19*Math.cos(r)).toFixed(1)} ${(24+19*Math.sin(r)).toFixed(1)}" stroke="var(--${h?'acc':'ink'})" stroke-width="${h?4:2}" stroke-linecap="round"/></svg>`};
+function dials(bad){const k=bad?C:A;$('dials').innerHTML=[['역할: 도시',A],['값: 부산',B],['묶음: 더하기',A.map((a,i)=>a+B[i])],[bad?'풀기: 음료를 뺌':'풀기: 도시를 뺌',A.map((a,i)=>a+B[i]-k[i]),!bad]].map(([n,v,h])=>`<span>${n}</span>`+v.map(t=>dial(t,h)).join('')).join('');[...$('keys').children].forEach((b,i)=>b.setAttribute('aria-pressed',!!i===bad))}
+[...$('keys').children].forEach((b,i)=>b.addEventListener('click',()=>dials(!!i)));dials(false);
+
+/* 용량 곡선 */
+const X=[1,2,4,8,16,32,64,128,256,512],cap=[['256',[100,100,100,99.5,82,32.4,11.3,3.8,1.9,1.9]],['1,024',[100,100,100,100,100,99.6,77.5,36.9,20,1.3]],['4,096',[100,100,100,100,100,100,100,99.4,74.4,29.4]]];
+function draw(){const s=$('cap'),w=s.clientWidth,H=320,l=44,r=14,t=34,b=52,x=i=>l+i*(w-l-r)/9,y=v=>t+(100-v)*(H-t-b)/100;s.setAttribute('viewBox',`0 0 ${w} ${H}`);
+ s.innerHTML=[0,50,100].map(v=>`<path d="M${l} ${y(v)}H${w-r}" stroke="var(--line)"/><text x="${l-8}" y="${y(v)+5}" font-size="13" text-anchor="end">${v}%</text>`).join('')+X.map((n,i)=>`<text x="${x(i)}" y="${H-b+22}" font-size="13" text-anchor="middle">${n}</text>`).join('')+`<text x="${w-r}" y="${H-6}" font-size="13" text-anchor="end">겹친 사실 수(쌍)</text>`+cap.map(([n,v],k)=>{const h=k===1,i=k===0?4.5:k===1?6.5:8.5,j=Math.floor(i),m=(v[j]+v[j+1])/2;return`<path d="${v.map((p,q)=>(q?'L':'M')+x(q)+' '+y(p)).join('')}" fill="none" stroke="var(--${h?'acc':'ink'})" stroke-width="${h?3.5:1.5}" stroke-linejoin="round"/><text x="${x(i)+(k<2?7:-8)}" y="${y(m)-(k<2?4:-12)}" text-anchor="${k<2?'start':'end'}" font-size="14" font-weight="650" style="fill:var(--${h?'acc':'ink'})">${w<520?n:'길이 '+n}</text>`}).join('')}
+const ro=new ResizeObserver(draw);ro.observe($('cap'));
+
+/* Hy Memory 단계 */
+const L=[['L7','의도','INTENTION'],['L6','성향 모델','SCHEMA'],['L5','지식','KNOWLEDGE'],['L4','정체성','IDENTITY'],['L3','세션 요약','SUMMARY'],['L2','사실','FACT'],['L1','대화 원문','RAW'],['L0','기본 정보','BASIC_INFO']];
+const fri='배포는 금요일',tue='배포는 화요일. 사고가 잦아서 바꿈',mon='큰 회의는 월요일 오전',v2='v2 배포는 다음 주 화요일',sch='부담이 큰 일은 주 초반에 끝낸다',int='v2 배포 준비를 돕는다. 다음 주 화요일까지';
+const S=[
+{w:'시스템 1 · 바로 쓰기',q:'“배포는 보통 금요일에 해요.”',t:'원문을 저장한 뒤, 거기서 뽑은 사실 하나를 새로 추가한다.',L1:['n:대화 1'],L2:['n:'+fri],L3:['n:배포 일정 이야기']},
+{w:'시스템 1 · 바로 쓰기',q:'“사고가 잦아서 화요일로 바꿨어요.”',t:'앞서 저장한 사실과 충돌한다. 시스템은 옛 사실에 ‘대체됨’ 표시를 하고 새 사실과 연결한다. 옛 기록이 남아 있어 나중에 “왜 바꿨지?”라는 질문에도 답할 수 있다.',L1:['대화 1','n:대화 2'],L2:['o:'+fri,'>','n:'+tue],L3:['배포 일정 이야기','n:배포 요일 변경']},
+{w:'시스템 1 · 바로 쓰기',q:'“큰 회의는 월요일 오전에 끝내요. v2 배포는 다음 주 화요일이고요.”',t:'기존 사실과 충돌하지 않아 두 개 모두 그대로 추가한다.',L1:['대화 1','대화 2','n:대화 3'],L2:['o:'+fri,'>',tue,'n:'+mon,'n:'+v2],L3:['배포 일정 이야기','배포 요일 변경','n:주간 계획']},
+{w:'시스템 2 · 배경에서 정리',q:'evolve()',t:'쌓인 사실을 묶어서 살펴본다. 화요일 배포와 월요일 회의에서 공통된 성향을 찾아내고, 앞으로 할 일은 의도로 따로 저장한다. 사용자가 직접 한 말은 아니며 시스템이 추측한 내용이다.',L1:['대화 1','대화 2','대화 3'],L2:['o:'+fri,'>',tue,mon,v2],L3:['배포 일정 이야기','배포 요일 변경','주간 계획'],L6:['n:'+sch],L7:['n:'+int]},
+{w:'시간이 지난 뒤',q:'v2 배포일이 지났다',t:'의도에는 기한이 있다. 기한이 지난 의도는 일반 사실로 바뀐다.',L1:['대화 1','대화 2','대화 3'],L2:['o:'+fri,'>',tue,mon,v2,'n:v2 배포 준비를 도왔다(기한 지남)'],L3:['배포 일정 이야기','배포 요일 변경','주간 계획'],L6:[sch],L7:['o:'+int]},
+{w:'꺼내기',q:'“정기 점검은 언제가 좋을까요?”',t:'점검 요일은 대화에 나온 적이 없다. 에이전트는 저장된 성향과 현재 사실을 함께 꺼내 “회의가 끝난 월요일 오후가 어떨까요?”라고 제안한다.',L1:['대화 1','대화 2','대화 3'],L2:['o:'+fri,'>','u:'+tue,'u:'+mon,v2,'v2 배포 준비를 도왔다(기한 지남)'],L3:['배포 일정 이야기','배포 요일 변경','주간 계획'],L6:['u:'+sch]}];
+let at=1;
+const item=s=>{if(s==='>')return'<span class="link">⇄ 대체됨</span>';const m=/^([nou]):(.*)/.exec(s);return`<span class="item ${m?{n:'new',o:'old',u:'use'}[m[1]]:''}">${m?m[2]:s}</span>`};
+function play(i){at=i;const s=S[i];
+ $('dots').innerHTML=S.map((_,k)=>`<button data-i="${k}" aria-pressed="${k===i}" aria-label="${k+1}단계">${k+1}</button>`).join('');
+ $('step').innerHTML=`<p class="who">${s.w}</p><p class="quote">${s.q}</p><p>${s.t}</p>`;
+ $('layers').innerHTML=L.map(([c,n,e])=>{const r=c==='L4'||c==='L5',v=s[c]||[];return`<div class="layer${v.length?'':' off'}"><div><b>${c} ${n}</b><span>${e}</span></div><div>${v.length?v.map(item).join(''):`<span class="s">${r?'2.0에서는 예약만 된 층':'비어 있음'}</span>`}</div></div>`}).join('');
+ $('prev').disabled=!i;$('next').disabled=i===S.length-1}
+$('dots').addEventListener('click',e=>{const b=e.target.closest('button');if(b){play(+b.dataset.i);$('dots').children[at].focus({preventScroll:true})}});
+$('prev').addEventListener('click',()=>play(at-1));$('next').addEventListener('click',()=>play(at+1));play(1);
+
+/* 벤치마크 */
+$('bench').innerHTML=[['LongMemEval-S, DeepSeek',85.17,88.43],['LongMemEval-S, Kimi',86.14,80.61],['PersonaMem-v2, DeepSeek',49.36,50.82],['PersonaMem-v2, Kimi',59.30,58.46]].map(([n,a,b])=>`<div><b>${n}</b><div class="bar top"><span>DCPM</span><i style="width:${a}%"></i><span>${a.toFixed(1)}</span></div><div class="bar"><span>대화 전체</span><i style="width:${b}%;background:var(--sub)"></i><span>${b.toFixed(1)}</span></div></div>`).join('');
+
+/* 복사 */
+document.querySelectorAll('[data-c]').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText($(b.dataset.c).textContent);b.textContent='복사됨'}catch{b.textContent='복사 실패'}setTimeout(()=>b.textContent='복사',1600)}));
+}
+</script>
+</body>
+</html>

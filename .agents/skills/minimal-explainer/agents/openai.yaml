@@ -1,0 +1,13 @@
+interface:
+  display_name: minimal explainer
+  short_description: 핵심 요약부터 전문가 심층 탐독까지, 깊이를 조절하는 미니멀 인터랙티브 HTML 설명 문서
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+  default_prompt: $minimal-explainer 로 원하는 주제를 내 수준과 학습 목적에 맞춰 시각화하고 설명해줘.
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

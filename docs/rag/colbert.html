@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>ColBERT: 토큰마다 가장 가까운 단서를 찾는다</title>
+<meta name="description" content="문서 전체를 벡터 하나로 압축할 때 사라지는 세부 조건을 토큰 단위의 유사도로 복원하는 검색 모델이다.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* 공통: 색은 여기서만 정한다. 바꿀 때는 --acc와 --on(강조색 위 글자)만 */
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#101113);--ink:light-dark(#111,#f1f1ef);--sub:light-dark(#5c5c5c,#a9a9a6);
+--line:light-dark(#dcdcda,#333539);--soft:light-dark(#f4f4f2,#1a1c1f);
+--acc:light-dark(#1d3bff,#93a5ff);--on:light-dark(#fff,#101113)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:break-word;overflow-x:clip}
+section,header,footer{max-width:1160px;margin:auto;padding:clamp(44px,7vw,92px) max(5vw,16px)}
+section,footer{border-top:1px solid var(--line)}footer{padding-block:36px 64px}
+h1{font-size:clamp(26px,7.3vw,52px);line-height:1.15;letter-spacing:-.03em;font-weight:650;margin:0}
+h2{font-size:clamp(25px,3.4vw,34px);line-height:1.3;letter-spacing:-.025em;font-weight:650;margin:0 0 12px}
+h3{font-size:19px;line-height:1.45;letter-spacing:-.01em;font-weight:650;margin:56px 0 6px}
+p{margin:0 0 14px;max-width:40em}.s{font-size:14px;color:var(--sub);line-height:1.6}
+a{color:inherit;text-decoration-color:var(--acc);text-underline-offset:4px}
+ul{padding-left:1.1em;margin:0;max-width:44em}li{margin-bottom:6px}li::marker{color:var(--acc)}
+button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:6px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}button:disabled{opacity:.35;cursor:default}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}pre,.scroll{overflow-x:auto}
+svg{display:block;width:100%}svg text{font-family:inherit;fill:var(--ink)}
+/* 만지는 영역: lab과 steps가 함께 쓴다 */
+.lab{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);margin:28px 0 12px;padding:clamp(18px,3vw,36px);background:var(--soft);border-radius:10px}
+.lab h4{font-size:15px;font-weight:600;margin:0 0 8px}.lab h4:not(:first-child){margin-top:24px}
+/* 막대: lab과 bars가 함께 쓴다 */
+.bar{display:grid;grid-template-columns:6.4em minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-size:15px;line-height:1.75}
+.bar i{display:block;height:10px;background:var(--sub);min-width:1px;transition:width .25s}.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.bar.top{font-weight:650}.bar.top i{background:var(--acc)}
+@media(max-width:820px){.lab{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+nav{display:flex;gap:16px;flex-wrap:wrap;margin:20px 0 30px;font-size:15px}
+header p{margin-top:15px} .formula{font:16px/1.7 ui-monospace,monospace;padding:14px 0;overflow-wrap:anywhere}
+.visual{max-width:760px;margin:24px auto 0}.visual svg{height:auto}
+.lab output{font-weight:650;color:var(--acc)}.lab .s{margin-top:10px}.matrix td,.matrix th{padding:8px 4px}.matrix .hit{font-weight:700;color:var(--acc)}
+.matrix{table-layout:fixed}.matrix td{font-variant-numeric:tabular-nums}
+@media(max-width:600px){.matrix thead{display:table-header-group}.matrix tr{display:table-row;padding:0}.matrix td{display:table-cell;padding:6px 2px;border-bottom:1px solid var(--line)}.matrix td::before{content:none}}
+</style><style>
+.flow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:22px 0}.flow div{--c:var(--ink);padding:16px 20px 16px 0;border-top:2px solid var(--c);position:relative}.flow .on{--c:var(--acc)}
+.flow div::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--c)}.flow p{margin:2px 0 0;font-size:15px;line-height:1.6}
+@media(max-width:700px){.flow{display:block}.flow div{border-top:0;border-left:2px solid var(--c);padding:0 0 22px 22px}.flow div::before{left:-7px;top:6px}}
+</style><style>
+table{width:100%;border-collapse:collapse;margin-top:14px}th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-bottom:1px solid var(--line)}th{font-weight:600;font-size:14px;color:var(--sub)}
+@media(max-width:600px){thead{display:none}tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}td{display:flow-root;border:0;padding:3px 0 3px 7em}td::before{content:attr(data-l);float:left;width:7.6em;margin-left:-8em;color:var(--sub);font-size:14px}}
+</style><header><p class="s">RAG · 기술 탐독</p><h1>ColBERT: 토큰마다 가장 가까운 단서를 찾는다</h1><p>문서 전체를 벡터 하나로 압축할 때 사라지는 세부 조건을 토큰 단위의 유사도로 복원하는 검색 모델이다.</p><nav><a href="#why">문제</a><a href="#experiment">실험</a><a href="#principle">원리·구현</a><a href="#trade">선택 기준</a></nav><div class="visual"><svg viewBox="0 0 400 235" role="img" aria-label="질문의 각 토큰이 문서 안에서 가장 유사한 토큰에 연결된다"><g fill="none" stroke="var(--line)"><rect x="14" y="24" width="106" height="48" rx="4"/><rect x="14" y="92" width="106" height="48" rx="4"/><rect x="14" y="160" width="106" height="48" rx="4"/><rect x="255" y="24" width="131" height="48" rx="4"/><rect x="255" y="92" width="131" height="48" rx="4"/><rect x="255" y="160" width="131" height="48" rx="4"/></g><g stroke="var(--acc)" stroke-width="2.5" fill="none"><path d="M120 48L255 116M120 116L255 48M120 184H255"/></g><g font-size="17" text-anchor="middle"><text x="67" y="54">퇴직자</text><text x="67" y="122">권한</text><text x="67" y="190">회수</text><text x="320" y="54">접근 권한</text><text x="320" y="122">퇴사자</text><text x="320" y="190">비활성화</text></g></svg></div><div class="flow"><div><b>색인</b><p>문서 토큰 벡터 저장</p></div><div><b>질문</b><p>토큰별 벡터 생성</p></div><div class=on><b>MaxSim</b><p>토큰별 최대 유사도</p></div><div><b>순위</b><p>최댓값 합산</p></div></div></header><section id="why"><h2>문서 전체의 유사도는 세부 조건을 놓칠 수 있다</h2><p>“퇴직자 권한 회수”와 “퇴직자 권한 신청”은 같은 단어를 공유한다. 벡터 하나로 압축한 문서에서는 두 주제가 가깝게 표현될 수 있다. ColBERT는 문서와 질의를 각각 문맥화된 토큰 벡터의 행렬로 보존한다. 검색 시 각 질문 토큰이 문서에서 가장 잘 대응되는 토큰을 고른다.</p><p>교차 인코더는 질문과 문서를 함께 인코딩해 세밀하게 판단한다. ColBERT는 문서 벡터의 사전 계산을 허용하는 별도 인코딩과 토큰 간 상호작용을 결합한다.</p></section><section id="experiment"><h2>MaxSim에서 마지막 조건의 영향</h2><p>문서 A의 동작 토큰을 “회수” 방향에서 “신청” 방향으로 이동한다. 세 질문 토큰 각각의 최대 내적과 합계가 어떻게 변하는지 확인한다.</p><div class="lab"><div><h4><label for="amount">A의 동작 토큰 방향: <output id="amountv"></output></label></h4><input id="amount" type="range" min="0" max="90" value="5" step="5"><p class="s">0°는 회수에 가깝고 90°는 다른 조건에 가까운 장난감 벡터다.</p><h4>A의 토큰 유사도 행렬</h4><div id="matrix"></div></div><div><h4>문서별 MaxSim 합계</h4><div id="result"></div><p id="say" aria-live="polite" style="margin-top:15px"></p></div></div><p class="s">각 주제에 대응하는 가상의 정규화된 3차원 벡터를 사용한다. 실제 토크나이저나 BERT 추론을 실행하지 않는다. 파란 숫자는 각 행의 최대 내적을 나타낸다.</p></section><section id="principle"><h2>토큰별 최대 내적을 합친다</h2><p>Q ∈ Rᵐˣʰ와 D ∈ Rⁿˣʰ는 질문·문서 임베딩 행렬이다. m, n은 토큰 수, h는 임베딩 차원이다. ColBERT 원 논문의 MaxSim 점수는 다음과 같다 (§3.2).</p><div class="formula">S(q,d) = Σᵢ maxⱼ (Qᵢ · Dⱼ)</div><p>각 행의 최댓값을 고른 뒤 합한다. 토큰별 매칭은 일대일 대응일 필요가 없고, 같은 문서 토큰이 여러 질문 토큰의 최고 점수를 제공할 수도 있다. 이 합은 질의 토큰 수에 영향을 받으므로 서로 다른 질의의 절대 점수를 직접 비교하는 지표로 쓰기 어렵다.</p><h3>색인에서 후보를 얻고 점수를 다시 계산한다</h3><p>오프라인에서 문서 토큰을 인코딩한다. 온라인에서 질의 벡터들을 검색하여 후보 문서를 얻고 MaxSim을 계산한다. 전체 문서에 직접 적용하는 단순 계산량은 문서당 O(mnh)이며 효율적인 색인·압축·후보 축소가 중요하다.</p></section><section id="trade"><h2>토큰 단위 정보를 보관하는 대가</h2><table><thead><tr><th>방식</th><th>검색 단계</th><th>제약</th></tr></thead><tbody><tr><td>단일 벡터</td><td>문서당 벡터 1개, ANN</td><td>세부 조건 손실 가능</td></tr><tr><td>ColBERT</td><td>문서당 벡터 여러 개, MaxSim</td><td>색인·메모리·연산 증가</td></tr><tr><td>Cross-encoder</td><td>질문과 후보 문서를 함께 인코딩</td><td>후보 수·길이에 따른 지연</td></tr></tbody></table><h3>실무 적용과 검증</h3><p>동일한 문서 분할과 평가셋에서 BM25와 dense 검색을 우선 비교한다. 세부 조건이 누락된 결과를 확인한 후 ColBERT 후보 검색 또는 재정렬을 실험한다. Recall@K, nDCG@K뿐 아니라 색인 용량, p95 지연, 업데이트 시간, 한국어와 제품 식별자 성능을 함께 측정한다. 토큰 매칭 점수가 높아도 부정 표현이나 시간 조건을 해석하지 못하는 경우가 있으므로 답변 검증이 필요하다.</p></section><footer><p class="s">원문 참고 · 2026-12-21 확인<br><a href="https://arxiv.org/abs/2004.12832">Khattab &amp; Zaharia, ColBERT, SIGIR 2020, §3–4</a></p></footer><script>{
+const $=i=>document.getElementById(i);
+const bar=(n,w,v,top)=>`<div class="bar${top?' top':''}"><span>${n}</span><i style="width:${Math.max(0,Math.min(100,w))}%"></i><span>${v}</span></div>`;
+
+document.querySelectorAll('table').forEach(t=>{const h=[...t.rows[0].cells].map(c=>c.textContent);[...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=h[i]))});
+
+const q=[[1,0,0],[0,1,0],[0,0,1]], names=['퇴직자','권한','회수'];
+const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
+const score=d=>q.map(v=>Math.max(...d.map(w=>dot(v,w)))).reduce((s,x)=>s+x,0);
+function lab(){const a=+$('amount').value,t=a*Math.PI/180,A=[[1,0,0],[0,1,0],[Math.sin(t),0,Math.cos(t)]],B=[[.8,.6,0],[0,.8,.6],[0,0,.8]];
+B[2]=[0,.6,.8];
+const matrix=q.map(v=>A.map(w=>dot(v,w)));
+$('amountv').textContent=a+'°';
+$('matrix').innerHTML='<table class="matrix"><thead><tr><th>질문</th><th>퇴사자</th><th>권한</th><th>동작</th></tr></thead><tbody>'+matrix.map((r,i)=>'<tr><th>'+names[i]+'</th>'+r.map(x=>'<td class="'+(x===Math.max(...r)?'hit':'')+'">'+x.toFixed(2)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+const items=[['문서 A',score(A)],['문서 B',score(B)]].sort((x,y)=>y[1]-x[1]);
+$('result').innerHTML=items.map(([n,s],i)=>bar(n,s/3*100,s.toFixed(2),i===0)).join('');
+$('say').textContent='현재 1위: '+items[0][0]+'. A의 동작 토큰이 질문의 회수 조건에서 멀어질수록 점수가 작아진다.'}
+$('amount').addEventListener('input',lab);lab();
+}</script></body></html>
